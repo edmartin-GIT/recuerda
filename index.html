@@ -1,0 +1,606 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#2563EB">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Recuerda">
+  <title>Recuerda 🧠</title>
+  <link rel="manifest" href="manifest.json">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    *{-webkit-tap-highlight-color:transparent;box-sizing:border-box;}
+    body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#F0F4FF;margin:0;}
+    .screen{display:none;min-height:100dvh;flex-direction:column;}
+    .screen.active{display:flex;}
+    .emoji-huge{font-size:min(50vw,220px);line-height:1.1;text-align:center;display:block;user-select:none;}
+    .btn{display:flex;align-items:center;justify-content:center;gap:.5rem;width:100%;padding:1.2rem;border-radius:1rem;font-size:1.35rem;font-weight:700;border:none;cursor:pointer;transition:transform .1s,filter .1s;}
+    .btn:active{transform:scale(.96);filter:brightness(.92);}
+    .btn.blue{background:#2563EB;color:#fff;}
+    .btn.purple{background:#7C3AED;color:#fff;}
+    .btn.green{background:#16A34A;color:#fff;}
+    .btn.gray{background:#E5E7EB;color:#374151;}
+    .btn.red{background:#DC2626;color:#fff;}
+    .btn.sm{font-size:1.05rem;padding:.85rem;}
+    .inp{width:100%;padding:1rem 1.2rem;font-size:1.4rem;border:3px solid #D1D5DB;border-radius:1rem;outline:none;transition:border-color .2s;background:#fff;}
+    .inp:focus{border-color:#2563EB;}
+    .mic{display:flex;align-items:center;justify-content:center;width:5rem;height:5rem;border-radius:50%;border:none;cursor:pointer;font-size:2rem;flex-shrink:0;transition:background .2s;}
+    .mic.idle{background:#EFF6FF;}
+    .mic.on{background:#FEE2E2;animation:pulse 1s infinite;}
+    @keyframes pulse{0%,100%{transform:scale(1);}50%{transform:scale(1.1);}}
+    .pop{animation:pop .35s cubic-bezier(.34,1.56,.64,1);}
+    @keyframes pop{from{transform:scale(0);opacity:0;}to{transform:scale(1);opacity:1;}}
+    .card{background:#fff;border-radius:1.25rem;padding:1.25rem;box-shadow:0 2px 8px rgba(0,0,0,.07);}
+    video{width:100%;max-height:58dvh;object-fit:cover;border-radius:1rem;background:#000;}
+    .chip{display:inline-block;padding:.3rem .85rem;border-radius:9999px;font-size:.95rem;font-weight:600;background:#DBEAFE;color:#1E40AF;}
+    .streak{display:inline-flex;align-items:center;gap:.25rem;background:#FFF7ED;color:#C2410C;padding:.35rem .75rem;border-radius:9999px;font-weight:700;font-size:.95rem;}
+    .score-pill{display:inline-flex;align-items:center;gap:.25rem;background:#EFF6FF;color:#1D4ED8;padding:.5rem 1rem;border-radius:9999px;font-weight:700;font-size:1.1rem;}
+    .hidden{display:none!important;}
+  </style>
+</head>
+<body>
+<div id="app">
+
+<!-- HOME -->
+<div id="screen-home" class="screen active p-6 gap-4">
+  <div class="flex-1 flex flex-col items-center justify-center gap-2 pb-4">
+    <div style="font-size:5rem;">🧠</div>
+    <h1 style="font-size:2.6rem;font-weight:800;color:#1E40AF;margin:0;">Recuerda</h1>
+    <p style="font-size:1.2rem;color:#6B7280;margin:0;">Ejercita tu memoria con imágenes</p>
+    <div id="home-score" class="mt-2"></div>
+  </div>
+  <div class="flex flex-col gap-3">
+    <button class="btn blue" onclick="startGame()">🎮 Jugar</button>
+    <button class="btn purple" onclick="navigate('camera')">📷 Identificar con Cámara</button>
+    <div class="flex gap-3">
+      <button class="btn green flex-1 sm" onclick="navigate('progress')">📊 Progreso</button>
+      <button class="btn gray flex-1 sm" onclick="navigate('settings')">⚙️ Config</button>
+    </div>
+  </div>
+</div>
+
+<!-- GAME -->
+<div id="screen-game" class="screen">
+  <div class="flex items-center justify-between p-4 bg-white border-b" style="position:sticky;top:0;z-index:10;">
+    <button onclick="navigate('home')" style="font-size:1.6rem;background:none;border:none;cursor:pointer;padding:.25rem;">←</button>
+    <div id="game-score" class="score-pill">⭐ 0</div>
+    <div id="game-streak" class="streak hidden">🔥 0</div>
+  </div>
+  <div class="flex-1 flex flex-col items-center justify-between p-5 gap-4">
+    <div class="flex-1 flex flex-col items-center justify-center w-full">
+      <div id="game-category" class="chip mb-4"></div>
+      <div id="game-emoji" class="emoji-huge"></div>
+      <div id="game-hint" style="font-size:1rem;color:#6B7280;font-style:italic;margin-top:.75rem;"></div>
+    </div>
+    <div class="w-full flex flex-col gap-3">
+      <div class="flex gap-3 items-center">
+        <input type="text" id="game-input" class="inp" placeholder="¿Qué es esto?"
+          autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
+          onkeydown="if(event.key==='Enter')submitAnswer()"/>
+        <button id="mic-btn" class="mic idle" onclick="toggleMic()">🎤</button>
+      </div>
+      <button class="btn blue" onclick="submitAnswer()">✅ Responder</button>
+      <button class="btn gray sm" onclick="skipObject()">⏭ Saltar</button>
+    </div>
+  </div>
+</div>
+
+<!-- RESULT -->
+<div id="screen-result" class="screen p-6 gap-6">
+  <div class="flex-1 flex flex-col items-center justify-center gap-4 text-center">
+    <div id="result-icon" class="pop" style="font-size:min(40vw,140px);"></div>
+    <div id="result-msg" style="font-size:1.9rem;font-weight:700;"></div>
+    <div id="result-answer" style="font-size:1.35rem;color:#374151;"></div>
+    <div id="result-points" style="font-size:1.1rem;color:#16A34A;font-weight:600;"></div>
+  </div>
+  <div class="flex flex-col gap-3">
+    <button class="btn blue" onclick="nextObject()">➡️ Siguiente</button>
+    <button class="btn gray sm" onclick="navigate('home')">🏠 Inicio</button>
+  </div>
+</div>
+
+<!-- CAMERA -->
+<div id="screen-camera" class="screen p-4 gap-4">
+  <div class="flex items-center gap-3 mb-1">
+    <button onclick="stopCamera();navigate('home')" style="font-size:1.6rem;background:none;border:none;cursor:pointer;">←</button>
+    <h2 style="font-size:1.5rem;font-weight:700;margin:0;">Identificar Objeto</h2>
+  </div>
+  <video id="cam-video" autoplay playsinline muted></video>
+  <div id="cam-result" class="card hidden">
+    <div id="cam-icon" style="font-size:2.5rem;text-align:center;"></div>
+    <div id="cam-text" style="font-size:1.7rem;font-weight:700;text-align:center;color:#1E40AF;margin-top:.4rem;"></div>
+    <div id="cam-sub" style="font-size:1rem;color:#6B7280;text-align:center;margin-top:.2rem;"></div>
+  </div>
+  <div id="cam-no-key" class="card hidden" style="background:#FFFBEB;border:2px solid #FCD34D;text-align:center;">
+    <div style="font-size:2rem;">⚠️</div>
+    <p style="font-size:1.1rem;color:#92400E;font-weight:600;margin:.5rem 0;">Necesitas configurar la clave de API de Claude</p>
+    <button class="btn blue sm mt-2" onclick="navigate('settings')">⚙️ Ir a Configuración</button>
+  </div>
+  <div class="flex flex-col gap-3 mt-auto">
+    <button id="cam-btn" class="btn purple" onclick="captureAndIdentify()">📸 <span id="cam-btn-text">Identificar</span></button>
+    <button id="cam-retry" class="btn gray sm hidden" onclick="resetCamera()">🔄 Tomar otra foto</button>
+  </div>
+</div>
+
+<!-- PROGRESS -->
+<div id="screen-progress" class="screen p-4 gap-4">
+  <div class="flex items-center gap-3 mb-1">
+    <button onclick="navigate('home')" style="font-size:1.6rem;background:none;border:none;cursor:pointer;">←</button>
+    <h2 style="font-size:1.5rem;font-weight:700;margin:0;">Mi Progreso 📊</h2>
+  </div>
+  <div id="progress-content" class="flex flex-col gap-4 overflow-y-auto pb-4"></div>
+</div>
+
+<!-- SETTINGS -->
+<div id="screen-settings" class="screen p-4 gap-4">
+  <div class="flex items-center gap-3 mb-1">
+    <button onclick="navigate('home')" style="font-size:1.6rem;background:none;border:none;cursor:pointer;">←</button>
+    <h2 style="font-size:1.5rem;font-weight:700;margin:0;">Configuración ⚙️</h2>
+  </div>
+  <div class="flex flex-col gap-4 overflow-y-auto pb-4">
+    <div class="card">
+      <h3 style="font-size:1.15rem;font-weight:700;margin:0 0 .4rem;">🔑 Clave de API (Claude)</h3>
+      <p style="font-size:.95rem;color:#6B7280;margin:0 0 .75rem;">Necesaria para la función de cámara. Consíguela en console.anthropic.com</p>
+      <input type="password" id="api-inp" class="inp" placeholder="sk-ant-..." style="font-size:1.1rem;"/>
+      <button class="btn blue sm mt-3" onclick="saveApiKey()">💾 Guardar clave</button>
+      <div id="api-status" style="font-size:.95rem;font-weight:600;margin-top:.5rem;min-height:1.2rem;"></div>
+    </div>
+    <div class="card">
+      <h3 style="font-size:1.15rem;font-weight:700;margin:0 0 .75rem;">🎯 Dificultad</h3>
+      <div class="flex flex-col gap-2">
+        <button class="btn gray diff-btn sm" data-d="easy" onclick="setDiff('easy')">🌱 Fácil — animales y comida</button>
+        <button class="btn gray diff-btn sm" data-d="medium" onclick="setDiff('medium')">🌿 Medio — más objetos</button>
+        <button class="btn gray diff-btn sm" data-d="hard" onclick="setDiff('hard')">🌳 Difícil — sin pistas, todo</button>
+      </div>
+    </div>
+    <div class="card">
+      <div class="flex items-center justify-between">
+        <div>
+          <h3 style="font-size:1.15rem;font-weight:700;margin:0 0 .2rem;">💡 Pista de letras</h3>
+          <p style="font-size:.9rem;color:#6B7280;margin:0;">Muestra la primera letra y longitud</p>
+        </div>
+        <button id="hints-btn" onclick="toggleHints()" style="font-size:2rem;background:none;border:none;cursor:pointer;"></button>
+      </div>
+    </div>
+    <div class="card">
+      <h3 style="font-size:1.15rem;font-weight:700;margin:0 0 .4rem;">🔊 Pronunciación</h3>
+      <p style="font-size:.9rem;color:#6B7280;margin:0 0 .75rem;">Leer la respuesta en voz alta al mostrar resultado</p>
+      <div class="flex items-center justify-between">
+        <span style="font-size:1.1rem;">Activar voz</span>
+        <button id="tts-btn" onclick="toggleTTS()" style="font-size:2rem;background:none;border:none;cursor:pointer;"></button>
+      </div>
+    </div>
+    <div class="card">
+      <h3 style="font-size:1.15rem;font-weight:700;margin:0 0 .4rem;">🗑️ Reiniciar progreso</h3>
+      <p style="font-size:.9rem;color:#6B7280;margin:0 0 .75rem;">Borra toda la puntuación e historial</p>
+      <button class="btn red sm" onclick="confirmReset()">🗑️ Borrar todo</button>
+    </div>
+  </div>
+</div>
+
+</div><!-- #app -->
+<canvas id="hidden-canvas" style="display:none;"></canvas>
+
+<script>
+// ── DATA ──────────────────────────────────────────────────
+const OBJECTS = [
+  {id:1,name:'gato',art:'el',e:'🐱',cat:'animal',dif:'easy',alt:['gatito','minino','michi','felino']},
+  {id:2,name:'perro',art:'el',e:'🐶',cat:'animal',dif:'easy',alt:['cachorro','can','perrito']},
+  {id:3,name:'pez',art:'el',e:'🐟',cat:'animal',dif:'easy',alt:['pescado','pececito']},
+  {id:4,name:'pájaro',art:'el',e:'🐦',cat:'animal',dif:'easy',alt:['ave','pajaro','pajarito']},
+  {id:5,name:'vaca',art:'la',e:'🐄',cat:'animal',dif:'easy',alt:['vaquita','res']},
+  {id:6,name:'conejo',art:'el',e:'🐰',cat:'animal',dif:'easy',alt:['conejito']},
+  {id:7,name:'elefante',art:'el',e:'🐘',cat:'animal',dif:'easy'},
+  {id:8,name:'mariposa',art:'la',e:'🦋',cat:'animal',dif:'medium'},
+  {id:9,name:'gallina',art:'la',e:'🐔',cat:'animal',dif:'easy',alt:['pollo','gallo','pollito']},
+  {id:10,name:'rana',art:'la',e:'🐸',cat:'animal',dif:'easy',alt:['sapo','ranita']},
+  {id:11,name:'manzana',art:'la',e:'🍎',cat:'comida',dif:'easy',alt:['manzanita']},
+  {id:12,name:'plátano',art:'el',e:'🍌',cat:'comida',dif:'easy',alt:['banana','platano','banano','guineo']},
+  {id:13,name:'naranja',art:'la',e:'🍊',cat:'comida',dif:'easy',alt:['mandarina']},
+  {id:14,name:'pan',art:'el',e:'🍞',cat:'comida',dif:'easy',alt:['pancito']},
+  {id:15,name:'leche',art:'la',e:'🥛',cat:'comida',dif:'easy'},
+  {id:16,name:'huevo',art:'el',e:'🥚',cat:'comida',dif:'easy',alt:['huevos']},
+  {id:17,name:'sandía',art:'la',e:'🍉',cat:'comida',dif:'easy',alt:['sandia','patilla']},
+  {id:18,name:'uvas',art:'las',e:'🍇',cat:'comida',dif:'easy',alt:['uva','racimo']},
+  {id:19,name:'tomate',art:'el',e:'🍅',cat:'comida',dif:'medium',alt:['jitomate']},
+  {id:20,name:'zanahoria',art:'la',e:'🥕',cat:'comida',dif:'medium'},
+  {id:21,name:'maíz',art:'el',e:'🌽',cat:'comida',dif:'medium',alt:['choclo','elote','mazorca','maiz']},
+  {id:22,name:'silla',art:'la',e:'🪑',cat:'casa',dif:'easy',alt:['asiento','sillita']},
+  {id:23,name:'cama',art:'la',e:'🛏️',cat:'casa',dif:'easy',alt:['camita']},
+  {id:24,name:'televisión',art:'la',e:'📺',cat:'casa',dif:'easy',alt:['tele','television','tv','televisor','pantalla']},
+  {id:25,name:'teléfono',art:'el',e:'📱',cat:'casa',dif:'easy',alt:['telefono','celular','móvil','movil','smartphone']},
+  {id:26,name:'llave',art:'la',e:'🔑',cat:'casa',dif:'easy',alt:['llaves']},
+  {id:27,name:'reloj',art:'el',e:'⏰',cat:'casa',dif:'medium',alt:['despertador','reloj despertador']},
+  {id:28,name:'lámpara',art:'la',e:'💡',cat:'casa',dif:'medium',alt:['lampara','bombilla','luz','foco']},
+  {id:29,name:'árbol',art:'el',e:'🌳',cat:'naturaleza',dif:'easy',alt:['arbol','arbolito']},
+  {id:30,name:'flor',art:'la',e:'🌸',cat:'naturaleza',dif:'easy',alt:['flores','rosa','tulipán']},
+  {id:31,name:'sol',art:'el',e:'☀️',cat:'naturaleza',dif:'easy'},
+  {id:32,name:'luna',art:'la',e:'🌙',cat:'naturaleza',dif:'easy',alt:['lunita']},
+  {id:33,name:'nube',art:'la',e:'☁️',cat:'naturaleza',dif:'easy',alt:['nubes']},
+  {id:34,name:'montaña',art:'la',e:'⛰️',cat:'naturaleza',dif:'medium',alt:['montana','cerro','sierra','volcan']},
+  {id:35,name:'libro',art:'el',e:'📚',cat:'objeto',dif:'easy',alt:['libros','cuaderno']},
+  {id:36,name:'lápiz',art:'el',e:'✏️',cat:'objeto',dif:'easy',alt:['lapiz','lapices','pluma','bolígrafo','boligrafo']},
+  {id:37,name:'pelota',art:'la',e:'⚽',cat:'objeto',dif:'easy',alt:['balón','balon','bola']},
+  {id:38,name:'paraguas',art:'el',e:'☂️',cat:'objeto',dif:'medium',alt:['sombrilla']},
+  {id:39,name:'sombrero',art:'el',e:'🎩',cat:'objeto',dif:'medium',alt:['sombrerito','gorro','gorra']},
+  {id:40,name:'zapato',art:'el',e:'👟',cat:'objeto',dif:'easy',alt:['zapatos','tenis','zapatilla','zapatillas','calzado']},
+  {id:41,name:'gafas',art:'las',e:'👓',cat:'objeto',dif:'medium',alt:['lentes','anteojos','espejuelos']},
+  {id:42,name:'mochila',art:'la',e:'🎒',cat:'objeto',dif:'medium',alt:['bolsa','morral','maleta','bolso']},
+  {id:43,name:'coche',art:'el',e:'🚗',cat:'vehiculo',dif:'easy',alt:['carro','auto','automovil','automóvil']},
+  {id:44,name:'bicicleta',art:'la',e:'🚲',cat:'vehiculo',dif:'easy',alt:['bici','cicla']},
+  {id:45,name:'avión',art:'el',e:'✈️',cat:'vehiculo',dif:'easy',alt:['avion','aeroplano']},
+  {id:46,name:'barco',art:'el',e:'⛵',cat:'vehiculo',dif:'medium',alt:['barca','velero','bote','lancha']},
+  {id:47,name:'tren',art:'el',e:'🚂',cat:'vehiculo',dif:'medium',alt:['ferrocarril','metro','locomotora']},
+];
+
+const CAT_LABELS = {
+  animal:'🐾 Animal', comida:'🍎 Comida', casa:'🏠 Casa',
+  naturaleza:'🌿 Naturaleza', objeto:'📦 Objeto', vehiculo:'🚗 Vehículo',
+};
+
+// ── STATE ─────────────────────────────────────────────────
+const DEF_SETTINGS = {apiKey:'',difficulty:'easy',showHints:true,tts:true};
+const DEF_STATS = {totalScore:0,totalAnswered:0,correctCount:0,bestStreak:0,history:[],catCounts:{}};
+
+let S = {...DEF_SETTINGS};
+let ST = {...DEF_STATS};
+let G = {obj:null,score:0,streak:0,pool:[],idx:0};
+
+function loadData(){
+  try{const s=localStorage.getItem('rc_s');if(s)S={...DEF_SETTINGS,...JSON.parse(s)};}catch(e){}
+  try{const st=localStorage.getItem('rc_st');if(st)ST={...DEF_STATS,...JSON.parse(st)};}catch(e){}
+}
+function saveS(){localStorage.setItem('rc_s',JSON.stringify(S));}
+function saveST(){localStorage.setItem('rc_st',JSON.stringify(ST));}
+
+// ── UTILS ─────────────────────────────────────────────────
+function norm(t){
+  return t.toLowerCase()
+    .normalize('NFD').replace(/[\u0300-\u036f]/g,'')
+    .replace(/^(el|la|los|las|un|una|unos|unas)\s+/,'')
+    .replace(/[^a-z\s]/g,'').replace(/\s+/g,' ').trim();
+}
+
+function lev(a,b){
+  const m=a.length,n=b.length;
+  if(!m)return n;if(!n)return m;
+  const d=Array.from({length:m+1},(_,i)=>Array.from({length:n+1},(_,j)=>i===0?j:j===0?i:0));
+  for(let i=1;i<=m;i++)for(let j=1;j<=n;j++)
+    d[i][j]=a[i-1]===b[j-1]?d[i-1][j-1]:1+Math.min(d[i-1][j],d[i][j-1],d[i-1][j-1]);
+  return d[m][n];
+}
+
+function checkAns(input,obj){
+  const u=norm(input);
+  if(!u)return'empty';
+  const c=norm(obj.name);
+  const alts=(obj.alt||[]).map(norm);
+  if(u===c||alts.includes(u))return'correct';
+  if(u.includes(c)||c.includes(u))return'correct';
+  if(alts.some(a=>u.includes(a)||a.includes(u)))return'correct';
+  const mx=c.length<=5?1:2;
+  if(lev(u,c)<=mx)return'close';
+  if(alts.some(a=>lev(u,a)<=mx))return'close';
+  return'incorrect';
+}
+
+function shuffle(a){const r=[...a];for(let i=r.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[r[i],r[j]]=[r[j],r[i]];}return r;}
+function rnd(a){return a[Math.floor(Math.random()*a.length)];}
+
+const MSG_OK=['¡Excelente! 🎉','¡Muy bien! ⭐','¡Correcto! 🌟','¡Fantástico! 🏆','¡Perfecto! 💪','¡Brillante! ✨'];
+const MSG_CLOSE=['¡Casi lo tienes! 😊','¡Muy cerca! 💪','¡Casi! Sigue así 😄'];
+const MSG_WRONG=['¡No te preocupes! 💙','¡Sigue intentando! 💪','Era un poco difícil 😊','¡Tú puedes! 🌟'];
+
+// ── TTS ───────────────────────────────────────────────────
+function speak(text){
+  if(!S.tts||!window.speechSynthesis)return;
+  const u=new SpeechSynthesisUtterance(text);
+  u.lang='es-ES';u.rate=0.8;u.pitch=1;
+  speechSynthesis.cancel();
+  speechSynthesis.speak(u);
+}
+
+// ── SPEECH RECOGNITION ────────────────────────────────────
+let recog=null,listening=false;
+
+function initSR(){
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SR)return false;
+  recog=new SR();recog.lang='es-ES';recog.continuous=false;recog.interimResults=true;
+  return true;
+}
+
+function toggleMic(){listening?stopListen():startListen();}
+
+function startListen(){
+  if(!recog&&!initSR()){alert('Tu dispositivo no soporta reconocimiento de voz. Por favor escribe la respuesta.');return;}
+  listening=true;
+  const mb=document.getElementById('mic-btn');
+  mb.className='mic on';mb.textContent='🔴';
+  const inp=document.getElementById('game-input');
+  inp.placeholder='Escuchando...';inp.value='';
+  recog.onresult=e=>{
+    const t=Array.from(e.results).map(r=>r[0].transcript).join('');
+    inp.value=t;
+    if(e.results[e.results.length-1].isFinal){stopListen();submitAnswer();}
+  };
+  recog.onerror=()=>stopListen();
+  recog.onend=()=>{if(listening)stopListen();};
+  try{recog.start();}catch(e){stopListen();}
+}
+
+function stopListen(){
+  listening=false;
+  if(recog)try{recog.stop();}catch(e){}
+  const mb=document.getElementById('mic-btn');
+  if(mb){mb.className='mic idle';mb.textContent='🎤';}
+  const inp=document.getElementById('game-input');
+  if(inp)inp.placeholder='¿Qué es esto?';
+}
+
+// ── GAME ──────────────────────────────────────────────────
+function getPool(d){
+  if(d==='easy')return OBJECTS.filter(o=>o.dif==='easy');
+  if(d==='medium')return OBJECTS.filter(o=>['easy','medium'].includes(o.dif));
+  return OBJECTS;
+}
+
+function startGame(){
+  G={obj:null,score:0,streak:0,pool:shuffle(getPool(S.difficulty)),idx:0};
+  loadObj();
+  navigate('game');
+}
+
+function loadObj(){
+  if(G.idx>=G.pool.length){G.pool=shuffle(getPool(S.difficulty));G.idx=0;}
+  G.obj=G.pool[G.idx++];
+  updateGameUI();
+}
+
+function updateGameUI(){
+  const o=G.obj;
+  document.getElementById('game-emoji').textContent=o.e;
+  document.getElementById('game-category').textContent=CAT_LABELS[o.cat]||o.cat;
+  document.getElementById('game-input').value='';
+  document.getElementById('game-score').textContent=`⭐ ${G.score}`;
+  const se=document.getElementById('game-streak');
+  if(G.streak>=3){se.classList.remove('hidden');se.textContent=`🔥 ${G.streak}`;}
+  else{se.classList.add('hidden');}
+  const he=document.getElementById('game-hint');
+  he.textContent=S.showHints?`Empieza con "${o.name[0].toUpperCase()}" — ${o.name.length} letras`:'';
+}
+
+function submitAnswer(){
+  const inp=document.getElementById('game-input');
+  const ans=inp.value.trim();
+  if(!ans){inp.style.borderColor='#EF4444';setTimeout(()=>inp.style.borderColor='#D1D5DB',700);return;}
+  stopListen();
+  const o=G.obj;
+  const res=checkAns(ans,o);
+  let pts=0;
+  if(res==='correct'){
+    G.streak++;
+    pts=10+Math.max(0,G.streak-2)*2;
+    G.score+=pts;
+    if(G.streak>ST.bestStreak)ST.bestStreak=G.streak;
+    ST.correctCount++;
+    ST.totalScore=Math.max(ST.totalScore,G.score);
+    ST.catCounts[o.cat]=(ST.catCounts[o.cat]||0)+1;
+  }else if(res==='close'){
+    G.streak=Math.max(0,G.streak-1);
+    pts=5;G.score+=pts;
+  }else{G.streak=0;}
+  ST.totalAnswered++;
+  ST.history.unshift({e:o.e,name:o.name,res,ans,d:new Date().toISOString()});
+  if(ST.history.length>30)ST.history=ST.history.slice(0,30);
+  saveST();
+  showResult(res,o,pts);
+}
+
+function skipObject(){G.streak=0;loadObj();}
+
+function showResult(res,o,pts){
+  const icons={correct:'✅',close:'🌟',incorrect:'💙'};
+  const msgs={correct:rnd(MSG_OK),close:rnd(MSG_CLOSE),incorrect:rnd(MSG_WRONG)};
+  const colors={correct:'#16A34A',close:'#D97706',incorrect:'#1D4ED8'};
+  const ri=document.getElementById('result-icon');
+  ri.textContent=icons[res];
+  ri.className='pop';void ri.offsetWidth;ri.className='pop'; // re-trigger
+  document.getElementById('result-msg').textContent=msgs[res];
+  document.getElementById('result-msg').style.color=colors[res];
+  document.getElementById('result-answer').textContent=`La respuesta es: ${o.art} ${o.name} ${o.e}`;
+  document.getElementById('result-points').textContent=pts>0?(res==='correct'&&pts>10?`+${pts} puntos (¡combo! 🔥)`:`+${pts} puntos`):'';
+  speak(`${o.art} ${o.name}`);
+  navigate('result');
+}
+
+function nextObject(){stopListen();loadObj();navigate('game');}
+
+// ── CAMERA ────────────────────────────────────────────────
+let camStream=null;
+
+async function startCamera(){
+  document.getElementById('cam-result').classList.add('hidden');
+  document.getElementById('cam-retry').classList.add('hidden');
+  document.getElementById('cam-btn').style.display='';
+  if(!S.apiKey){document.getElementById('cam-no-key').classList.remove('hidden');}
+  else{document.getElementById('cam-no-key').classList.add('hidden');}
+  const vid=document.getElementById('cam-video');
+  try{
+    const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'},audio:false});
+    camStream=stream;vid.srcObject=stream;await vid.play();
+  }catch(e){
+    console.warn('Camera error',e);
+    document.getElementById('cam-no-key').classList.remove('hidden');
+    document.getElementById('cam-no-key').querySelector('p').textContent='No se pudo acceder a la cámara. Verifica los permisos.';
+  }
+}
+
+function stopCamera(){
+  if(camStream){camStream.getTracks().forEach(t=>t.stop());camStream=null;}
+}
+
+function resetCamera(){
+  document.getElementById('cam-result').classList.add('hidden');
+  document.getElementById('cam-retry').classList.add('hidden');
+  document.getElementById('cam-btn').style.display='';
+  document.getElementById('cam-btn-text').textContent='Identificar';
+}
+
+async function captureAndIdentify(){
+  if(!S.apiKey){navigate('settings');return;}
+  const vid=document.getElementById('cam-video');
+  const cv=document.getElementById('hidden-canvas');
+  cv.width=vid.videoWidth||640;cv.height=vid.videoHeight||480;
+  cv.getContext('2d').drawImage(vid,0,0);
+  const b64=cv.toDataURL('image/jpeg',0.8).split(',')[1];
+  const btn=document.getElementById('cam-btn');
+  const bt=document.getElementById('cam-btn-text');
+  btn.disabled=true;bt.textContent='Analizando...';
+  try{
+    const res=await callClaude(b64);
+    document.getElementById('cam-icon').textContent='🔍';
+    document.getElementById('cam-text').textContent=res;
+    document.getElementById('cam-sub').textContent='Identificado con IA ✨';
+    document.getElementById('cam-result').classList.remove('hidden');
+    document.getElementById('cam-retry').classList.remove('hidden');
+    btn.style.display='none';
+    speak(res);
+  }catch(e){
+    document.getElementById('cam-icon').textContent='⚠️';
+    document.getElementById('cam-text').textContent='No se pudo identificar';
+    document.getElementById('cam-sub').textContent=e.message||'Revisa tu clave de API';
+    document.getElementById('cam-result').classList.remove('hidden');
+  }finally{btn.disabled=false;bt.textContent='Identificar';}
+}
+
+async function callClaude(b64){
+  const r=await fetch('https://api.anthropic.com/v1/messages',{
+    method:'POST',
+    headers:{
+      'Content-Type':'application/json',
+      'x-api-key':S.apiKey,
+      'anthropic-version':'2023-06-01',
+      'anthropic-dangerous-direct-browser-access':'true',
+    },
+    body:JSON.stringify({
+      model:'claude-haiku-4-5-20251001',
+      max_tokens:80,
+      messages:[{role:'user',content:[
+        {type:'image',source:{type:'base64',media_type:'image/jpeg',data:b64}},
+        {type:'text',text:'Eres un asistente de rehabilitación. Identifica el objeto principal de la imagen. Responde SOLO con el nombre en español con su artículo (el/la/un/una). Ejemplo: "una manzana", "el gato". Máximo 4 palabras. Sé claro y directo.'}
+      ]}]
+    })
+  });
+  if(!r.ok){const e=await r.json().catch(()=>({}));throw new Error(e.error?.message||`Error ${r.status}`);}
+  const d=await r.json();
+  return d.content[0].text.trim();
+}
+
+// ── SETTINGS ACTIONS ──────────────────────────────────────
+function saveApiKey(){
+  const v=document.getElementById('api-inp').value.trim();
+  S.apiKey=v;saveS();
+  const st=document.getElementById('api-status');
+  if(v){st.style.color='#16A34A';st.textContent='✅ Clave guardada correctamente';}
+  else{st.style.color='#D97706';st.textContent='⚠️ Clave eliminada';}
+  setTimeout(()=>st.textContent='',3000);
+}
+
+function setDiff(d){S.difficulty=d;saveS();renderSettings();}
+function toggleHints(){S.showHints=!S.showHints;saveS();renderSettings();}
+function toggleTTS(){S.tts=!S.tts;saveS();renderSettings();}
+function confirmReset(){
+  if(confirm('¿Seguro que quieres borrar todo el progreso?')){
+    ST={...DEF_STATS};saveST();alert('Progreso borrado. ¡A empezar de nuevo! 💪');
+  }
+}
+
+function renderSettings(){
+  document.querySelectorAll('.diff-btn').forEach(b=>{
+    const sel=b.dataset.d===S.difficulty;
+    b.style.background=sel?'#DBEAFE':'#E5E7EB';
+    b.style.color=sel?'#1E40AF':'#374151';
+    b.style.fontWeight=sel?'800':'700';
+  });
+  const hb=document.getElementById('hints-btn');
+  if(hb)hb.textContent=S.showHints?'✅':'⬜';
+  const tb=document.getElementById('tts-btn');
+  if(tb)tb.textContent=S.tts?'✅':'⬜';
+  const ai=document.getElementById('api-inp');
+  if(ai)ai.placeholder=S.apiKey?'sk-ant-... (configurada — escribe para cambiar)':'sk-ant-...';
+}
+
+// ── PROGRESS ──────────────────────────────────────────────
+function renderProgress(){
+  const acc=ST.totalAnswered?Math.round(ST.correctCount/ST.totalAnswered*100):0;
+  document.getElementById('progress-content').innerHTML=`
+    <div style="background:#2563EB;color:#fff;border-radius:1.25rem;padding:1.5rem;text-align:center;">
+      <div style="font-size:3rem;font-weight:800;">${ST.totalScore}</div>
+      <div style="font-size:1.1rem;opacity:.9;">Puntuación máxima</div>
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:.75rem;">
+      ${[['✅',ST.correctCount,'Correctas','#16A34A'],
+         ['🎯',acc+'%','Precisión','#2563EB'],
+         ['🔥',ST.bestStreak,'Mejor racha','#DC2626']].map(([ic,v,l,c])=>`
+        <div class="card" style="text-align:center;">
+          <div style="font-size:1.8rem;font-weight:700;color:${c};">${v}</div>
+          <div style="font-size:.8rem;color:#6B7280;">${l}</div>
+        </div>`).join('')}
+    </div>
+    <div class="card">
+      <h3 style="font-size:1.1rem;font-weight:700;margin:0 0 .75rem;">Por categoría</h3>
+      ${Object.entries(CAT_LABELS).map(([cat,label])=>`
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.6rem;">
+          <span style="font-size:.95rem;">${label}</span>
+          <span style="font-weight:700;color:#2563EB;">${ST.catCounts[cat]||0} ✅</span>
+        </div>`).join('')}
+    </div>
+    ${ST.history.length?`
+    <div class="card">
+      <h3 style="font-size:1.1rem;font-weight:700;margin:0 0 .75rem;">Últimas respuestas</h3>
+      ${ST.history.slice(0,10).map(h=>`
+        <div style="display:flex;align-items:center;gap:.75rem;margin-bottom:.75rem;">
+          <span style="font-size:1.8rem;">${h.e}</span>
+          <div style="flex:1;min-width:0;">
+            <div style="font-weight:600;font-size:.95rem;">${h.name}</div>
+            <div style="color:#6B7280;font-size:.85rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">"${h.ans}"</div>
+          </div>
+          <span style="font-size:1.3rem;">${h.res==='correct'?'✅':h.res==='close'?'🌟':'❌'}</span>
+        </div>`).join('')}
+    </div>`
+    :'<div style="text-align:center;color:#9CA3AF;font-size:1.1rem;padding:2rem 0;">Aún no hay historial.<br>¡Juega para ver tu progreso!</div>'}
+    <button class="btn blue" onclick="startGame()">🎮 ¡Jugar ahora!</button>
+  `;
+}
+
+// ── ROUTER ────────────────────────────────────────────────
+let currentScreen='home';
+
+function navigate(scr){
+  if(currentScreen==='camera'&&scr!=='camera')stopCamera();
+  if(listening)stopListen();
+  document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
+  document.getElementById('screen-'+scr)?.classList.add('active');
+  currentScreen=scr;
+  if(scr==='home'){
+    const hs=document.getElementById('home-score');
+    hs.innerHTML=ST.totalScore>0?`<span class="score-pill">⭐ Récord: ${ST.totalScore} pts</span>`:'';
+  }
+  if(scr==='settings')renderSettings();
+  if(scr==='progress')renderProgress();
+  if(scr==='camera')startCamera();
+  window.scrollTo(0,0);
+}
+
+// ── INIT ──────────────────────────────────────────────────
+loadData();
+navigate('home');
+initSR();
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script>
+</body>
+</html>
